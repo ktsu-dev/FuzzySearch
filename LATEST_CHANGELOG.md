@@ -1,6 +1,7 @@
-## v1.4.5-pre.2 (prerelease)
+## v1.4.5 (patch)
 
-Changes since v1.4.5-pre.1:
+Changes since v1.4.4:
 
-- Bump Polyfill from 11.4.5 to 12.0.0 (dependabot[bot])
+- Match ϑ/ϴ, and letters whose other case only exists decomposed (ǰ/J̌, ΐ/Ϊ́, ẖ/H̱) [patch] (#147) (matt-edmondson)
+- Skip the throwing Normalize call for text with a lone surrogate or U+FFFE [patch] (#146) (matt-edmondson)
 
