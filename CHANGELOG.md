@@ -1,3 +1,9 @@
+## v1.4.7-pre.1 (prerelease)
+
+Changes since v1.4.6:
+
+- Bump the ktsu group with 9 updates (dependabot[bot])
+
 ## v1.4.6 (patch)
 
 Changes since v1.4.5:
@@ -1042,12 +1048,23 @@ Changes since v1.0.0:
 - Sync Directory.Build.targets (ktsu[bot])
 - Sync .github\workflows\dotnet.yml (ktsu[bot])
 
-## v1.0.0
+## v1.0.0 (major)
 
-Changes since v1.0.0-alpha.18:
-
-- Bump MSTest.TestFramework from 3.6.3 to 3.6.4 (dependabot[bot])
-- Bump MSTest.TestAdapter from 3.6.3 to 3.6.4 (dependabot[bot])
+- Update VERSION (matt-edmondson)
+- Migrate ktsu.io to ktsu namespace (matt-edmondson)
+- Update Directory.Build.targets (matt-edmondson)
+- Update dotnet.yml (matt-edmondson)
+- Update dotnet.yml (matt-edmondson)
+- Update dotnet.yml (matt-edmondson)
+- Update Directory.Build.targets (matt-edmondson)
+- Update Directory.Build.props (matt-edmondson)
+- Update FuzzySearch.csproj (matt-edmondson)
+- Update build config (matt-edmondson)
+- Update LICENSE (matt-edmondson)
+- Update nuget.config (matt-edmondson)
+- Update nuget.config (matt-edmondson)
+- Add github package support (matt-edmondson)
+- Initial commit (matt-edmondson)
 
 ## v1.0.0-alpha.18 (prerelease)
 
