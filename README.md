@@ -127,12 +127,14 @@ class Program
             Console.WriteLine($"{item} (Score: {score})");
         }
 
-        // Storage Provider (Score: 15)
-        // Data Store (Score: 14)
-        // AppDataStorage (Score: 10)
+        // Data Store (Score: 19)
+        // AppDataStorage (Score: 17)
+        // Storage Provider (Score: 13)
     }
 }
 ```
+
+`Storage Provider` starts with the pattern yet ranks last: every unmatched character costs a point, and it has twelve after the match. Scoring rewards where the letters land, not how much of the candidate they cover.
 
 ### Matching Against Objects
 
