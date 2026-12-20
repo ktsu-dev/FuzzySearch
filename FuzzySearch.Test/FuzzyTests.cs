@@ -1108,6 +1108,52 @@ public class FuzzyTests
 	}
 
 	[TestMethod]
+	public void IsCombiningMark_SupplementaryPlaneCodepoint_DoesNotAllocate()
+	{
+		string value = "\U0001F600\U0001D167";
+		_ = Fuzzy.IsCombiningMark(value, 0, 2);
+
+		long before = GC.GetAllocatedBytesForCurrentThread();
+		for (int i = 0; i < 100; i++)
+		{
+			_ = Fuzzy.IsCombiningMark(value, 0, 2);
+			_ = Fuzzy.IsCombiningMark(value, 2, 2);
+		}
+
+		long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+		Assert.AreEqual(0L, allocated, "Classifying a surrogate pair should not allocate.");
+	}
+
+	[TestMethod]
+	public void Contains_WithScore_SupplementaryPlaneSubject_AllocationDoesNotGrowPerCodepoint()
+	{
+		// Each subject adds 40 more emoji. The normalized copy of the subject grows by 160 bytes, so anything
+		// well beyond that means a per-codepoint allocation.
+		string shorter = string.Concat(Enumerable.Repeat("\U0001F600", 40)) + "Map";
+		string longer = string.Concat(Enumerable.Repeat("\U0001F600", 80)) + "Map";
+
+		long shorterBytes = MeasureContainsAllocation(shorter, "map");
+		long longerBytes = MeasureContainsAllocation(longer, "map");
+
+		long growth = longerBytes - shorterBytes;
+		Assert.IsTrue(growth <= 512, $"40 more emoji grew allocation by {growth} bytes per call ({shorterBytes} -> {longerBytes}).");
+	}
+
+	private static long MeasureContainsAllocation(string subject, string pattern)
+	{
+		const int calls = 50;
+		_ = Fuzzy.Contains(subject, pattern, out _);
+
+		long before = GC.GetAllocatedBytesForCurrentThread();
+		for (int i = 0; i < calls; i++)
+		{
+			_ = Fuzzy.Contains(subject, pattern, out _);
+		}
+
+		return (GC.GetAllocatedBytesForCurrentThread() - before) / calls;
+	}
+
+	[TestMethod]
 	public void Contains_WithScore_InsideASupplementaryPlaneCapitalRun_EarnsNoCamelCaseBonus()
 	{
 		// Arrange
