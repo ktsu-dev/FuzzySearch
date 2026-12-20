@@ -549,10 +549,23 @@ public static class Fuzzy
 	/// <param name="index">The index of the first code unit of the codepoint.</param>
 	/// <param name="length">The length of the codepoint in code units.</param>
 	/// <returns><c>true</c> if the codepoint is a combining mark; otherwise, <c>false</c>.</returns>
+	/// <remarks>
+	/// No codepoint below U+0300 is a combining mark, so those return at once. A surrogate pair is classified without
+	/// allocating where <c>System.Text.Rune</c> is available, because this runs for every codepoint of every subject.
+	/// </remarks>
 	internal static bool IsCombiningMark(ReadOnlySpan<char> value, int index, int length)
 	{
+		if (length == 1 && value[index] < '\u0300')
+		{
+			return false;
+		}
+
 		System.Globalization.UnicodeCategory category = length == 2
+#if NETCOREAPP3_0_OR_GREATER
+			? Rune.GetUnicodeCategory(new Rune(value[index], value[index + 1]))
+#else
 			? System.Globalization.CharUnicodeInfo.GetUnicodeCategory(value.Slice(index, 2).ToString(), 0)
+#endif
 			: System.Globalization.CharUnicodeInfo.GetUnicodeCategory(value[index]);
 
 		return category is System.Globalization.UnicodeCategory.NonSpacingMark
