@@ -1,6 +1,7 @@
-## v1.4.7-pre.1 (prerelease)
+## v1.4.7 (patch)
 
 Changes since v1.4.6:
 
-- Bump the ktsu group with 9 updates (dependabot[bot])
+- Classify a surrogate pair without allocating in IsCombiningMark [patch] (Claude)
+- Print the ranking sample's actual order and scores in the README [patch] (Claude)
 
