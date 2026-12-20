@@ -88,6 +88,47 @@ public partial class ReadmeTests
 		Assert.IsEmpty(missing, $"The API Reference table lists Fuzzy members that do not exist: {string.Join(", ", missing)}.");
 	}
 
+	/// <summary>Matches a string literal, capturing its contents.</summary>
+	[GeneratedRegex("\"([^\"]*)\"")]
+	private static partial Regex StringLiteral();
+
+	/// <summary>Matches the <c>pattern</c> declaration in the ranking sample, capturing its value.</summary>
+	[GeneratedRegex("string pattern = \"([^\"]*)\";")]
+	private static partial Regex PatternDeclaration();
+
+	/// <summary>Matches a line of printed output in the ranking sample, capturing the item and its score.</summary>
+	[GeneratedRegex(@"^\s*// (.+) \(Score: (-?\d+)\)\s*$", RegexOptions.Multiline)]
+	private static partial Regex PrintedRankingLine();
+
+	[TestMethod]
+	public void Readme_RankingSample_PrintsWhatTheLibraryReturns()
+	{
+		// Arrange
+		string sample = CSharpSamples().Single(body => body.Contains("string[] items =", StringComparison.Ordinal));
+		int itemsStart = sample.IndexOf("string[] items =", StringComparison.Ordinal);
+		int itemsEnd = sample.IndexOf("];", itemsStart, StringComparison.Ordinal);
+		string[] items = [.. StringLiteral().Matches(sample[itemsStart..itemsEnd]).Select(match => match.Groups[1].Value)];
+		string pattern = PatternDeclaration().Match(sample).Groups[1].Value;
+		string[] printed = [.. PrintedRankingLine().Matches(sample).Select(match => $"{match.Groups[1].Value} (Score: {match.Groups[2].Value})")];
+		Assert.IsGreaterThan(0, items.Length, "The ranking sample's items could not be read from README.md.");
+		Assert.IsGreaterThan(0, printed.Length, "The ranking sample's printed output could not be read from README.md.");
+
+		// Act
+		List<(string Item, int Score)> matches = [];
+		foreach (string item in items)
+		{
+			if (Fuzzy.Contains(item, pattern, out int score))
+			{
+				matches.Add((item, score));
+			}
+		}
+
+		string[] actual = [.. matches.OrderByDescending(match => match.Score).Select(match => $"{match.Item} (Score: {match.Score})")];
+
+		// Assert
+		CollectionAssert.AreEqual(printed, actual, $"README.md's ranking sample prints{Environment.NewLine}{string.Join(Environment.NewLine, printed)}{Environment.NewLine}but the library returns{Environment.NewLine}{string.Join(Environment.NewLine, actual)}");
+	}
+
 	/// <summary>Reads the <c>README.md</c> copied beside the test assembly.</summary>
 	/// <returns>The full text of the README.</returns>
 	private static string ReadReadme()
