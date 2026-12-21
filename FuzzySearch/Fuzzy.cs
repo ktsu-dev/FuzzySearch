@@ -188,7 +188,7 @@ public static class Fuzzy
 		// UTF-16 width of those characters.
 		int strCodepointIdx = 0;
 		bool prevMatched = false;
-		PreviousCodepoint prev = new() { IsSeparator = true }; // true if first letter match gets separator bonus
+		PreviousCodepoint prev = new() { SeparatesWords = true }; // true if first letter match gets separator bonus
 
 		// Use "best" matched codepoint if multiple subject codepoints match the pattern
 		int? bestLetterIdx = null;
@@ -275,7 +275,7 @@ public static class Fuzzy
 				// "Int32Converter" or the "D" of "Vector3Distance". So does the last capital of an acronym when a
 				// lowercase letter follows it: the "E" of "UIElement" or the "P" of "HTMLParser".
 				bool startsWord = StartsCamelCaseWord(subject, strIdx, strCharLength, strIsUpper, prev.IsUpper, prev.EndsWord);
-				newScore = ApplyBonuses(prevMatched, startsWord, prev.IsSeparator, strIsUpper, newScore);
+				newScore = ApplyBonuses(prevMatched, startsWord, prev.SeparatesWords, strIsUpper, newScore);
 
 				// Update pattern index IF the next pattern codepoint was matched
 				if (nextMatch)
@@ -539,7 +539,7 @@ public static class Fuzzy
 
 		prev.IsUpper = isUpper;
 		prev.EndsWord = isLower || IsDecimalDigit(subject, index, length);
-		prev.IsSeparator = IsSeparator(subject[index]);
+		prev.SeparatesWords = IsSeparator(subject[index]);
 	}
 
 	/// <summary>
@@ -554,7 +554,7 @@ public static class Fuzzy
 		public bool EndsWord;
 
 		/// <summary>Whether it is a separator. Before the first codepoint this is true, so a match there earns the separator bonus.</summary>
-		public bool IsSeparator;
+		public bool SeparatesWords;
 	}
 
 	/// <summary>
