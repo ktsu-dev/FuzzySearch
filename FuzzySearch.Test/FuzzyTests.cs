@@ -1428,8 +1428,8 @@ public class FuzzyTests
 	[TestMethod]
 	public void CapitalEndingAnAcronym_OutranksAMatchInsideAWord()
 	{
-		Assert.IsTrue(ScoreOf("XDocument", "xd") > ScoreOf("Xsd", "xd"));
-		Assert.IsTrue(ScoreOf("UIElement", "ue") > ScoreOf("Unique", "ue"));
+		Assert.IsGreaterThan(ScoreOf("Xsd", "xd"), ScoreOf("XDocument", "xd"));
+		Assert.IsGreaterThan(ScoreOf("Unique", "ue"), ScoreOf("UIElement", "ue"));
 	}
 
 	[TestMethod]

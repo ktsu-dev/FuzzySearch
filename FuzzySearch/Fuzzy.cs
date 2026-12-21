@@ -188,10 +188,7 @@ public static class Fuzzy
 		// UTF-16 width of those characters.
 		int strCodepointIdx = 0;
 		bool prevMatched = false;
-		bool prevLower = false;
-		bool prevUpper = false;
-		bool prevDigit = false;
-		bool prevSeparator = true; // true if first letter match gets separator bonus
+		PreviousCodepoint prev = new() { IsSeparator = true }; // true if first letter match gets separator bonus
 
 		// Use "best" matched codepoint if multiple subject codepoints match the pattern
 		int? bestLetterIdx = null;
@@ -277,8 +274,8 @@ public static class Fuzzy
 				// A capital after a digit starts a word just as one after a lowercase letter does: the "C" of
 				// "Int32Converter" or the "D" of "Vector3Distance". So does the last capital of an acronym when a
 				// lowercase letter follows it: the "E" of "UIElement" or the "P" of "HTMLParser".
-				bool startsWord = StartsCamelCaseWord(subject, strIdx, strCharLength, strIsUpper, prevUpper, prevLower || prevDigit);
-				newScore = ApplyBonuses(prevMatched, startsWord, prevSeparator, strIsUpper, newScore);
+				bool startsWord = StartsCamelCaseWord(subject, strIdx, strCharLength, strIsUpper, prev.IsUpper, prev.EndsWord);
+				newScore = ApplyBonuses(prevMatched, startsWord, prev.IsSeparator, strIsUpper, newScore);
 
 				// Update pattern index IF the next pattern codepoint was matched
 				if (nextMatch)
@@ -340,7 +337,7 @@ public static class Fuzzy
 				prevMatched = false;
 			}
 
-			UpdatePreviousCodepoint(subject, strIdx, strCharLength, strIsUpper, strIsLower, ref prevUpper, ref prevLower, ref prevDigit, ref prevSeparator);
+			UpdatePreviousCodepoint(subject, strIdx, strCharLength, strIsUpper, strIsLower, ref prev);
 
 			prevScoredIdx = strIdx;
 			strIdx = SkipUnmatchedMarks(subject, strIdx + strCharLength, pattern, patternIdx, bestLetterIdx, bestLetterLength);
@@ -533,18 +530,31 @@ public static class Fuzzy
 	/// "q\u0303Bar" still follows a lowercase letter, as it does in "qBar". The leading code unit is enough to tell a
 	/// separator, because every separator is a basic-plane character and a surrogate never is one.
 	/// </remarks>
-	private static void UpdatePreviousCodepoint(ReadOnlySpan<char> subject, int index, int length, bool isUpper, bool isLower, ref bool prevUpper, ref bool prevLower, ref bool prevDigit, ref bool prevSeparator)
+	private static void UpdatePreviousCodepoint(ReadOnlySpan<char> subject, int index, int length, bool isUpper, bool isLower, ref PreviousCodepoint prev)
 	{
 		if (IsCombiningMark(subject, index, length))
 		{
 			return;
 		}
 
-		char value = subject[index];
-		prevUpper = isUpper;
-		prevLower = isLower;
-		prevDigit = IsDecimalDigit(subject, index, length);
-		prevSeparator = IsSeparator(value);
+		prev.IsUpper = isUpper;
+		prev.EndsWord = isLower || IsDecimalDigit(subject, index, length);
+		prev.IsSeparator = IsSeparator(subject[index]);
+	}
+
+	/// <summary>
+	/// The word-boundary state of the codepoint before the one being scored.
+	/// </summary>
+	private struct PreviousCodepoint
+	{
+		/// <summary>Whether it is an uppercase letter.</summary>
+		public bool IsUpper;
+
+		/// <summary>Whether it ends a word that an uppercase letter can follow: a lowercase letter or a digit.</summary>
+		public bool EndsWord;
+
+		/// <summary>Whether it is a separator. Before the first codepoint this is true, so a match there earns the separator bonus.</summary>
+		public bool IsSeparator;
 	}
 
 	/// <summary>
