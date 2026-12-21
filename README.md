@@ -202,7 +202,7 @@ Both overloads take `ReadOnlySpan<char>`, so a `string` argument is passed strai
 |------|--------|
 | Match adjacent to the previous match | `+5` |
 | Match after whitespace or a `_`, `-`, `.`, `/` or `\` separator | `+10` |
-| Match at a camelCase boundary | `+10` |
+| Match at a camelCase boundary, including the last capital of an acronym before a lowercase letter (the `E` of `UIElement`) | `+10` |
 | Each unmatched character | `-1` |
 | Unmatched characters before the first match | `-1` each, capped at `-5` |
 
