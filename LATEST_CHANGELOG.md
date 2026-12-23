@@ -1,7 +1,6 @@
-## v1.4.7 (patch)
+## v1.4.8-pre.1 (prerelease)
 
-Changes since v1.4.6:
+Changes since v1.4.7:
 
-- Classify a surrogate pair without allocating in IsCombiningMark [patch] (Claude)
-- Print the ranking sample's actual order and scores in the README [patch] (Claude)
+- Bump Polyfill from 12.0.0 to 12.1.0 (dependabot[bot])
 
