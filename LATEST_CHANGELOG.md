@@ -1,6 +1,8 @@
-## v1.4.8-pre.1 (prerelease)
+## v1.4.8 (patch)
 
 Changes since v1.4.7:
 
-- Bump Polyfill from 12.0.0 to 12.1.0 (dependabot[bot])
+- Rename PreviousCodepoint.IsSeparator so it no longer shadows Fuzzy.IsSeparator (Claude)
+- Group the previous codepoint's boundary state so UpdatePreviousCodepoint stays under 7 parameters (Claude)
+- Give the last capital of an acronym the camelCase bonus [patch] (Claude)
 
