@@ -42,7 +42,8 @@ public static class Fuzzy
 
 	/// <summary>
 	/// The bonus score awarded for matches that occur at camelCase boundaries: an uppercase letter after a lowercase
-	/// letter or a digit, as in "fooBar" or "Int32Converter".
+	/// letter or a digit, as in "fooBar" or "Int32Converter", or an uppercase letter that ends an uppercase run and is
+	/// followed by a lowercase letter, as the "E" in "UIElement" or the "P" in "HTMLParser".
 	/// </summary>
 	internal const int camelCaseMatchBonus = 10;
 
@@ -187,9 +188,7 @@ public static class Fuzzy
 		// UTF-16 width of those characters.
 		int strCodepointIdx = 0;
 		bool prevMatched = false;
-		bool prevLower = false;
-		bool prevDigit = false;
-		bool prevSeparator = true; // true if first letter match gets separator bonus
+		PreviousCodepoint prev = new() { SeparatesWords = true }; // true if first letter match gets separator bonus
 
 		// Use "best" matched codepoint if multiple subject codepoints match the pattern
 		int? bestLetterIdx = null;
@@ -273,8 +272,10 @@ public static class Fuzzy
 				}
 
 				// A capital after a digit starts a word just as one after a lowercase letter does: the "C" of
-				// "Int32Converter" or the "D" of "Vector3Distance".
-				newScore = ApplyBonuses(prevMatched, prevLower || prevDigit, prevSeparator, strIsUpper, newScore);
+				// "Int32Converter" or the "D" of "Vector3Distance". So does the last capital of an acronym when a
+				// lowercase letter follows it: the "E" of "UIElement" or the "P" of "HTMLParser".
+				bool startsWord = StartsCamelCaseWord(subject, strIdx, strCharLength, strIsUpper, prev.IsUpper, prev.EndsWord);
+				newScore = ApplyBonuses(prevMatched, startsWord, prev.SeparatesWords, strIsUpper, newScore);
 
 				// Update pattern index IF the next pattern codepoint was matched
 				if (nextMatch)
@@ -336,7 +337,7 @@ public static class Fuzzy
 				prevMatched = false;
 			}
 
-			UpdatePreviousCodepoint(subject, strIdx, strCharLength, strIsLower, ref prevLower, ref prevDigit, ref prevSeparator);
+			UpdatePreviousCodepoint(subject, strIdx, strCharLength, strIsUpper, strIsLower, ref prev);
 
 			prevScoredIdx = strIdx;
 			strIdx = SkipUnmatchedMarks(subject, strIdx + strCharLength, pattern, patternIdx, bestLetterIdx, bestLetterLength);
@@ -529,17 +530,83 @@ public static class Fuzzy
 	/// "q\u0303Bar" still follows a lowercase letter, as it does in "qBar". The leading code unit is enough to tell a
 	/// separator, because every separator is a basic-plane character and a surrogate never is one.
 	/// </remarks>
-	private static void UpdatePreviousCodepoint(ReadOnlySpan<char> subject, int index, int length, bool isLower, ref bool prevLower, ref bool prevDigit, ref bool prevSeparator)
+	private static void UpdatePreviousCodepoint(ReadOnlySpan<char> subject, int index, int length, bool isUpper, bool isLower, ref PreviousCodepoint prev)
 	{
 		if (IsCombiningMark(subject, index, length))
 		{
 			return;
 		}
 
-		char value = subject[index];
-		prevLower = isLower;
-		prevDigit = IsDecimalDigit(subject, index, length);
-		prevSeparator = IsSeparator(value);
+		prev.IsUpper = isUpper;
+		prev.EndsWord = isLower || IsDecimalDigit(subject, index, length);
+		prev.SeparatesWords = IsSeparator(subject[index]);
+	}
+
+	/// <summary>
+	/// The word-boundary state of the codepoint before the one being scored.
+	/// </summary>
+	private struct PreviousCodepoint
+	{
+		/// <summary>Whether it is an uppercase letter.</summary>
+		public bool IsUpper;
+
+		/// <summary>Whether it ends a word that an uppercase letter can follow: a lowercase letter or a digit.</summary>
+		public bool EndsWord;
+
+		/// <summary>Whether it is a separator. Before the first codepoint this is true, so a match there earns the separator bonus.</summary>
+		public bool SeparatesWords;
+	}
+
+	/// <summary>
+	/// Determines whether an uppercase letter at the given index would start a word at a camelCase boundary.
+	/// </summary>
+	/// <param name="subject">The span holding the codepoint.</param>
+	/// <param name="index">The index of the first code unit of the codepoint.</param>
+	/// <param name="length">The length of the codepoint in code units.</param>
+	/// <param name="isUpper">Whether the codepoint is an uppercase letter.</param>
+	/// <param name="prevUpper">Whether the codepoint before it is an uppercase letter.</param>
+	/// <param name="prevEndsWord">Whether the codepoint before it is a lowercase letter or a digit.</param>
+	/// <returns>
+	/// <c>true</c> if the previous codepoint ends a word, or the codepoint ends an acronym before a lowercase letter.
+	/// </returns>
+	private static bool StartsCamelCaseWord(ReadOnlySpan<char> subject, int index, int length, bool isUpper, bool prevUpper, bool prevEndsWord) =>
+		prevEndsWord || IsAcronymWordStart(subject, index, length, isUpper, prevUpper);
+
+	/// <summary>
+	/// Determines whether an uppercase codepoint starts a word after an acronym: it follows another uppercase letter and
+	/// is followed by a lowercase one, as the "E" in "UIElement", the "D" in "XDocument" or the "P" in "HTMLParser".
+	/// </summary>
+	/// <param name="subject">The span holding the codepoint.</param>
+	/// <param name="index">The index of the first code unit of the codepoint.</param>
+	/// <param name="length">The length of the codepoint in code units.</param>
+	/// <param name="isUpper">Whether the codepoint is an uppercase letter.</param>
+	/// <param name="prevUpper">Whether the codepoint before it is an uppercase letter.</param>
+	/// <returns><c>true</c> if the codepoint starts a word after an acronym; otherwise, <c>false</c>.</returns>
+	/// <remarks>
+	/// A letter inside an all-caps run, such as the "T" of "HTML", is followed by another capital or by nothing, so it
+	/// starts no word. Combining marks after the codepoint belong to it, so they are skipped to find the next letter.
+	/// </remarks>
+	internal static bool IsAcronymWordStart(ReadOnlySpan<char> subject, int index, int length, bool isUpper, bool prevUpper)
+	{
+		if (!isUpper || !prevUpper)
+		{
+			return false;
+		}
+
+		int next = index + length;
+		while (next < subject.Length)
+		{
+			int nextLength = CodepointLengthAt(subject, next);
+			if (!IsCombiningMark(subject, next, nextLength))
+			{
+				GetLetterCase(subject, next, nextLength, out _, out bool nextIsLower);
+				return nextIsLower;
+			}
+
+			next += nextLength;
+		}
+
+		return false;
 	}
 
 	/// <summary>
@@ -976,8 +1043,8 @@ public static class Fuzzy
 	/// </summary>
 	/// <param name="prevMatched">Whether the previous character was a match.</param>
 	/// <param name="prevLower">
-	/// Whether the previous character ends a word that an uppercase letter can follow at a camelCase boundary: a
-	/// lowercase letter or a digit.
+	/// Whether an uppercase letter here starts a word at a camelCase boundary: the previous character is a lowercase
+	/// letter or a digit, or the letter ends an acronym and a lowercase letter follows it.
 	/// </param>
 	/// <param name="prevSeparator">Whether the previous character was a separator.</param>
 	/// <param name="isUpper">Whether the current codepoint is an uppercase letter.</param>

@@ -1413,6 +1413,52 @@ public class FuzzyTests
 		Assert.IsTrue(difference is >= 0 and < Fuzzy.camelCaseMatchBonus, $"difference was {difference}");
 	}
 
+	// The last capital of an acronym starts a word when a lowercase letter follows it, as a capital after a lowercase
+	// letter does (#102). Before the fix UIElement scored 3, XDocument 8, IOException 12, UIButton 4 and HTMLParser 2.
+	[TestMethod]
+	[DataRow("UIElement", "UiElement", "ue")]
+	[DataRow("IOException", "IoException", "ioe")]
+	[DataRow("UIButton", "UiButton", "ub")]
+	[DataRow("HTMLParser", "HtmlParser", "hp")]
+	public void CapitalEndingAnAcronym_ScoresLikeTheSameNameInPascalCase(string acronym, string pascalCase, string pattern)
+	{
+		Assert.AreEqual(ScoreOf(pascalCase, pattern), ScoreOf(acronym, pattern));
+	}
+
+	[TestMethod]
+	public void CapitalEndingAnAcronym_OutranksAMatchInsideAWord()
+	{
+		Assert.IsGreaterThan(ScoreOf("Xsd", "xd"), ScoreOf("XDocument", "xd"));
+		Assert.IsGreaterThan(ScoreOf("Unique", "ue"), ScoreOf("UIElement", "ue"));
+	}
+
+	[TestMethod]
+	[DataRow("HTML", "tm", 3)]
+	[DataRow("IFoo", "f", 7)]
+	[DataRow("ParseHTML", "h", 2)]
+	[DataRow("UI\u0332Element", "ue", 13)]
+	public void CapitalEndingAnAcronym_EarnsTheBonusOnlyBeforeALowercaseLetter(string subject, string pattern, int expected)
+	{
+		// Inside an all-caps run ("HTML") no capital is followed by a lowercase letter, so none starts a word. A combining
+		// mark belongs to the letter before it, so it does not hide the lowercase letter after it.
+		Assert.AreEqual(expected, ScoreOf(subject, pattern));
+	}
+
+	[TestMethod]
+	[DataRow("UIElement", 2, true)]
+	[DataRow("HTMLParser", 4, true)]
+	[DataRow("HTML", 1, false)]
+	[DataRow("HTML", 3, false)]
+	[DataRow("Element", 0, false)]
+	[DataRow("UiElement", 2, false)]
+	public void IsAcronymWordStart_RequiresACapitalBetweenACapitalAndALowercaseLetter(string subject, int index, bool expected)
+	{
+		ArgumentNullException.ThrowIfNull(subject);
+		bool isUpper = char.IsUpper(subject[index]);
+		bool prevUpper = index > 0 && char.IsUpper(subject[index - 1]);
+		Assert.AreEqual(expected, Fuzzy.IsAcronymWordStart(subject.AsSpan(), index, 1, isUpper, prevUpper));
+	}
+
 	// A supplementary-plane decimal digit such as U+1D7D1 MATHEMATICAL BOLD DIGIT THREE is a digit too, so the capital
 	// after it starts a word just as after "3" or the basic-plane Arabic-Indic "\u0663" (#133).
 	[TestMethod]
