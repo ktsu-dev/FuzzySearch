@@ -127,14 +127,14 @@ class Program
             Console.WriteLine($"{item} (Score: {score})");
         }
 
+        // Storage Provider (Score: 20)
         // Data Store (Score: 19)
         // AppDataStorage (Score: 17)
-        // Storage Provider (Score: 13)
     }
 }
 ```
 
-`Storage Provider` starts with the pattern yet ranks last: every unmatched character costs a point, and it has twelve after the match. Scoring rewards where the letters land, not how much of the candidate they cover.
+`Storage Provider` starts with the pattern and ranks first, though it has twelve characters after the match: the text after the last match costs at most five points, so a long name is not buried by its length. Scoring rewards where the letters land, not how much of the candidate they cover.
 
 ### Matching Against Objects
 
@@ -205,6 +205,7 @@ Both overloads take `ReadOnlySpan<char>`, so a `string` argument is passed strai
 | Match at a camelCase boundary, including the last capital of an acronym before a lowercase letter (the `E` of `UIElement`) | `+10` |
 | Each unmatched character | `-1` |
 | Unmatched characters before the first match | `-1` each, capped at `-5` |
+| Unmatched characters after the last match, once the whole pattern has matched | `-1` each, capped at `-5` |
 
 ## Contributing
 

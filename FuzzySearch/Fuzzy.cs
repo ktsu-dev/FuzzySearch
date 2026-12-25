@@ -61,6 +61,14 @@ public static class Fuzzy
 	internal const int unmatchedLetterPenalty = -1;
 
 	/// <summary>
+	/// The maximum penalty charged for the codepoints after the whole pattern has matched. Once the trailing text is
+	/// this expensive, a longer tail costs no more, so a long name that starts with the pattern is not outranked by a
+	/// short one where the pattern is a poor mid-word match. Gaps between matched codepoints stay uncapped, because
+	/// those measure how well the pattern matched.
+	/// </summary>
+	internal const int maxSuffixPenalty = -5;
+
+	/// <summary>
 	/// Determines whether the specified subject contains all characters from the pattern in sequence.
 	/// </summary>
 	/// <param name="subject">The span of characters to search within.</param>
@@ -220,6 +228,10 @@ public static class Fuzzy
 		int provisionalPrefixPenalty = 0;
 		int provisionalCharges = 0;
 
+		// The per-codepoint charges made after the last match, once the whole pattern has matched. They are bounded
+		// by maxSuffixPenalty when scoring ends, so a long tail is deprioritized rather than punished without bound.
+		int suffixPenaltyCharged = 0;
+
 		// A combining mark belongs to the letter before it. Unless the pattern asks for it, it is skipped rather than
 		// scored, so "q\u0303Bar" costs and earns what "qBar" does.
 		strIdx = SkipUnmatchedMarks(subject, strIdx, pattern, patternIdx, bestLetterIdx, bestLetterLength);
@@ -228,6 +240,7 @@ public static class Fuzzy
 		while (strIdx != strLength)
 		{
 			bool hasPatternChar = patternIdx != patternLength;
+			int scoreBeforeCodepoint = score;
 			int patternCharLength = hasPatternChar ? CodepointLengthAt(pattern, patternIdx) : 0;
 			int strCharLength = CodepointLengthAt(subject, strIdx);
 
@@ -309,6 +322,10 @@ public static class Fuzzy
 					bestLetterLength = strCharLength;
 					bestLetterScore = newScore;
 					bestLetterContinuesRun = continuesRun;
+
+					// A better-placed copy of the last letter is now the last match, so what was charged since the
+					// pattern completed lies between matches, not after them, and stays uncapped.
+					RestartSuffix(!hasPatternChar, score, ref suffixPenaltyCharged, ref scoreBeforeCodepoint);
 				}
 				else
 				{
@@ -337,6 +354,8 @@ public static class Fuzzy
 				prevMatched = false;
 			}
 
+			ChargeSuffix(!hasPatternChar, score - scoreBeforeCodepoint, ref suffixPenaltyCharged);
+
 			UpdatePreviousCodepoint(subject, strIdx, strCharLength, strIsUpper, strIsLower, ref prev);
 
 			prevScoredIdx = strIdx;
@@ -349,6 +368,9 @@ public static class Fuzzy
 		{
 			score += bestLetterScore;
 		}
+
+		// Hand back the trailing charges beyond the cap.
+		score += Math.Max(suffixPenaltyCharged, maxSuffixPenalty) - suffixPenaltyCharged;
 
 		wholePatternIsPresent = patternIdx == patternLength;
 		return score;
@@ -382,6 +404,39 @@ public static class Fuzzy
 	{
 		bool followsOwnCopy = rematch && !nextMatch && bestLetterIdx is not null && bestLetterIdx == prevScoredIdx;
 		return prevMatched && !followsOwnCopy;
+	}
+
+	/// <summary>
+	/// Records what a codepoint was charged once the whole pattern had matched before it, so that the trailing cost
+	/// can be bounded by <see cref="maxSuffixPenalty"/> when scoring ends. The bonus of a better-placed copy of the last
+	/// letter is not added until scoring ends, so the charge is only per-codepoint penalties.
+	/// </summary>
+	/// <param name="patternComplete">Whether the whole pattern had matched before this codepoint.</param>
+	/// <param name="charge">What the codepoint was charged.</param>
+	/// <param name="suffixPenaltyCharged">The running total of charges after the last match.</param>
+	private static void ChargeSuffix(bool patternComplete, int charge, ref int suffixPenaltyCharged)
+	{
+		if (patternComplete)
+		{
+			suffixPenaltyCharged += charge;
+		}
+	}
+
+	/// <summary>
+	/// Starts the trailing cost again when a copy of the last letter becomes the last match after the whole pattern
+	/// has matched: what was charged before it lies between matches and stays uncapped.
+	/// </summary>
+	/// <param name="patternComplete">Whether the whole pattern had matched before this codepoint.</param>
+	/// <param name="score">The score so far.</param>
+	/// <param name="suffixPenaltyCharged">The running total of charges after the last match.</param>
+	/// <param name="scoreBeforeCodepoint">The score the current codepoint's charge is measured from.</param>
+	private static void RestartSuffix(bool patternComplete, int score, ref int suffixPenaltyCharged, ref int scoreBeforeCodepoint)
+	{
+		if (patternComplete)
+		{
+			suffixPenaltyCharged = 0;
+			scoreBeforeCodepoint = score;
+		}
 	}
 
 	/// <summary>
