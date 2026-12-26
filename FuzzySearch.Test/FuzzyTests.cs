@@ -1586,4 +1586,95 @@ public class FuzzyTests
 	}
 
 	#endregion
+
+	#region Accent-Insensitive Tests
+
+	[TestMethod]
+	[DataRow("Caf\u00E9", "cafe", DisplayName = "Precomposed subject")]
+	[DataRow("Cafe\u0301", "cafe", DisplayName = "Decomposed subject")]
+	[DataRow("R\u00E9sum\u00E9", "resume", DisplayName = "Two accents")]
+	[DataRow("Zo\u00EB", "zoe", DisplayName = "Diaeresis")]
+	[DataRow("M\u00E1laga", "malaga", DisplayName = "Acute on a later letter")]
+	[DataRow("Cafe", "caf\u00E9", DisplayName = "Accented pattern, plain subject")]
+	[DataRow("\u00C9cole", "ecole", DisplayName = "Accented capital")]
+	public void Contains_IgnoreAccents_MatchesPlainLetters(string subject, string pattern)
+	{
+		// Act
+		bool result = Fuzzy.Contains(subject, pattern, FuzzyOptions.IgnoreAccents);
+		bool scoredResult = Fuzzy.Contains(subject, pattern, FuzzyOptions.IgnoreAccents, out _);
+
+		// Assert
+		Assert.IsTrue(result, $"'{pattern}' should match '{subject}' when accents are ignored.");
+		Assert.IsTrue(scoredResult, $"'{pattern}' should match '{subject}' when accents are ignored, with a score.");
+	}
+
+	[TestMethod]
+	[DataRow("Caf\u00E9", "cafe", "Cafe")]
+	[DataRow("Cafe\u0301", "cafe", "Cafe")]
+	[DataRow("R\u00E9sum\u00E9Builder", "rb", "ResumeBuilder")]
+	public void Contains_IgnoreAccents_ScoresLikeTheUnaccentedText(string subject, string pattern, string unaccented)
+	{
+		// Arrange
+		Fuzzy.Contains(unaccented, pattern, out int expected);
+
+		// Act
+		Fuzzy.Contains(subject, pattern, FuzzyOptions.IgnoreAccents, out int actual);
+
+		// Assert
+		Assert.AreEqual(expected, actual, $"'{subject}' should score what '{unaccented}' scores once its accents are ignored.");
+	}
+
+	[TestMethod]
+	[DataRow("Caf\u00E9", "cafe")]
+	[DataRow("Cafe\u0301", "cafe")]
+	[DataRow("Cafe", "caf\u00E9")]
+	public void Contains_NoOptions_KeepsAccentsSignificant(string subject, string pattern)
+	{
+		// Act
+		bool withNone = Fuzzy.Contains(subject, pattern, FuzzyOptions.None);
+		bool withNoneScored = Fuzzy.Contains(subject, pattern, FuzzyOptions.None, out _);
+		bool withDefault = Fuzzy.Contains(subject, pattern);
+
+		// Assert
+		Assert.IsFalse(withNone, "Without IgnoreAccents an accented letter should only match itself.");
+		Assert.IsFalse(withNoneScored, "Without IgnoreAccents an accented letter should only match itself, with a score.");
+		Assert.IsFalse(withDefault, "The default overload should keep accents significant.");
+	}
+
+	[TestMethod]
+	[DataRow("Caf\u00E9 au lait", "cal")]
+	[DataRow("FileSystemManager", "fsm")]
+	[DataRow("\u00E9t\u00E9", "\u00E9t\u00E9")]
+	[DataRow("hello", "xyz")]
+	public void Contains_NoOptions_ScoresLikeTheDefaultOverload(string subject, string pattern)
+	{
+		// Arrange
+		bool expectedResult = Fuzzy.Contains(subject, pattern, out int expectedScore);
+
+		// Act
+		bool actualResult = Fuzzy.Contains(subject, pattern, FuzzyOptions.None, out int actualScore);
+
+		// Assert
+		Assert.AreEqual(expectedResult, actualResult, "FuzzyOptions.None should match exactly as the default overload does.");
+		Assert.AreEqual(expectedScore, actualScore, "FuzzyOptions.None should score exactly as the default overload does.");
+	}
+
+	[TestMethod]
+	public void Contains_IgnoreAccents_KeepsLettersThatHaveNoDecomposition()
+	{
+		// "\u00F8" (o with stroke) is a letter of its own, not "o" plus a combining mark, so it is not folded.
+		Assert.IsFalse(Fuzzy.Contains("\u00F8l", "ol", FuzzyOptions.IgnoreAccents));
+	}
+
+	[TestMethod]
+	public void Contains_IgnoreAccents_ToleratesALoneSurrogate()
+	{
+		// Act
+		bool result = Fuzzy.Contains("\uD800Caf\u00E9", "cafe", FuzzyOptions.IgnoreAccents);
+
+		// Assert
+		Assert.IsTrue(result, "A lone surrogate should not stop the rest of the text from having its accents ignored.");
+	}
+
+	#endregion
 }

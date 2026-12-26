@@ -23,6 +23,7 @@ The library consists of a single static class `Fuzzy` in `FuzzySearch/Fuzzy.cs` 
 
 - `Contains(ReadOnlySpan<char>, ReadOnlySpan<char>)` - Check if subject contains pattern characters in sequence
 - `Contains(..., out int outScore)` - Same but also returns a quality score
+- `Contains(..., FuzzyOptions options)` and `Contains(..., FuzzyOptions options, out int outScore)` - The same, compared as the `FuzzyOptions` flags (`FuzzySearch/FuzzyOptions.cs`) ask. `IgnoreAccents` decomposes both sides to NFD and drops nonspacing marks before matching
 
 The scoring algorithm rewards:
 - Adjacent/consecutive character matches (`adjacentMatchBonus`)
