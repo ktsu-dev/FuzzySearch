@@ -100,6 +100,46 @@ public static class Fuzzy
 	}
 
 	/// <summary>
+	/// Determines whether the specified subject contains all characters from the pattern in sequence, compared as
+	/// <paramref name="options"/> asks.
+	/// </summary>
+	/// <param name="subject">The span of characters to search within.</param>
+	/// <param name="pattern">The sequence of characters to search for.</param>
+	/// <param name="options">
+	/// How to compare. <see cref="FuzzyOptions.None"/> behaves exactly as
+	/// <see cref="Contains(ReadOnlySpan{char}, ReadOnlySpan{char})"/>.
+	/// </param>
+	/// <returns>
+	/// <c>true</c> if the subject contains all characters from the pattern in sequence, or the pattern is empty and the subject is not; otherwise, <c>false</c>.
+	/// </returns>
+	public static bool Contains(ReadOnlySpan<char> subject, ReadOnlySpan<char> pattern, FuzzyOptions options) =>
+		ContainsCore(PrepareForComparison(subject, options), PrepareForComparison(pattern, options));
+
+	/// <summary>
+	/// Determines whether the specified subject contains all characters from the pattern in sequence, compared as
+	/// <paramref name="options"/> asks, and calculates a match score.
+	/// </summary>
+	/// <param name="subject">The span of characters to search within.</param>
+	/// <param name="pattern">The sequence of characters to search for.</param>
+	/// <param name="options">
+	/// How to compare. <see cref="FuzzyOptions.None"/> behaves exactly as
+	/// <see cref="Contains(ReadOnlySpan{char}, ReadOnlySpan{char}, out int)"/>.
+	/// </param>
+	/// <param name="outScore">
+	/// When this method returns, contains the calculated match score if the pattern is found; otherwise,
+	/// the score reflects how close the match was. With <see cref="FuzzyOptions.IgnoreAccents"/>, the score is the
+	/// one the text would get with its accents removed.
+	/// </param>
+	/// <returns>
+	/// <c>true</c> if the subject contains all characters from the pattern in sequence, or the pattern is empty and the subject is not; otherwise, <c>false</c>.
+	/// </returns>
+	public static bool Contains(ReadOnlySpan<char> subject, ReadOnlySpan<char> pattern, FuzzyOptions options, out int outScore)
+	{
+		outScore = CalculateScoreCore(PrepareForComparison(subject, options), PrepareForComparison(pattern, options), out bool wholePatternPresent);
+		return wholePatternPresent;
+	}
+
+	/// <summary>
 	/// Determines whether the specified subject contains all characters from the pattern in sequence, assuming both
 	/// spans are already normalized to a common form.
 	/// </summary>
@@ -792,6 +832,77 @@ public static class Fuzzy
 		SplitCaselessComposites(NormalizeForComparison(value));
 
 	/// <summary>
+	/// Prepares a span for comparison as <paramref name="options"/> asks: accents are removed first when
+	/// <see cref="FuzzyOptions.IgnoreAccents"/> is set, then the text goes through
+	/// <see cref="PrepareForComparison(ReadOnlySpan{char})"/>.
+	/// </summary>
+	/// <param name="value">The span to prepare.</param>
+	/// <param name="options">The comparison options.</param>
+	/// <returns>The prepared text.</returns>
+	internal static ReadOnlySpan<char> PrepareForComparison(ReadOnlySpan<char> value, FuzzyOptions options) =>
+		(options & FuzzyOptions.IgnoreAccents) != 0
+			? PrepareForComparison(RemoveAccents(value))
+			: PrepareForComparison(value);
+
+	/// <summary>
+	/// Removes accents: decomposes the text to <see cref="NormalizationForm.FormD"/> and drops every nonspacing mark.
+	/// </summary>
+	/// <param name="value">The span to fold.</param>
+	/// <returns><paramref name="value"/> itself when it is ASCII; otherwise the folded text.</returns>
+	/// <remarks>
+	/// Unpaired surrogates and U+FFFE are kept where they are and the well-formed text around them is still folded, as
+	/// <see cref="NormalizeForComparison(ReadOnlySpan{char})"/> does for NFC.
+	/// </remarks>
+	internal static ReadOnlySpan<char> RemoveAccents(ReadOnlySpan<char> value)
+	{
+		if (IsAscii(value))
+		{
+			return value;
+		}
+
+		ReadOnlySpan<char> decomposed = NormalizeWellFormedRuns(value, NormalizationForm.FormD);
+		StringBuilder builder = new(decomposed.Length);
+		int i = 0;
+		while (i < decomposed.Length)
+		{
+			int length = CodepointLengthAt(decomposed, i);
+			if (!IsNonSpacingMark(decomposed, i, length))
+			{
+				for (int j = 0; j < length; j++)
+				{
+					builder.Append(decomposed[i + j]);
+				}
+			}
+
+			i += length;
+		}
+
+		return builder.ToString().AsSpan();
+	}
+
+	/// <summary>
+	/// Determines whether the codepoint at the given index is a nonspacing mark (Unicode category Mn), such as a
+	/// combining acute accent.
+	/// </summary>
+	/// <param name="value">The span holding the codepoint.</param>
+	/// <param name="index">The index of the first code unit of the codepoint.</param>
+	/// <param name="length">The length of the codepoint in code units.</param>
+	/// <returns><c>true</c> if the codepoint is a nonspacing mark; otherwise, <c>false</c>.</returns>
+	internal static bool IsNonSpacingMark(ReadOnlySpan<char> value, int index, int length)
+	{
+		if (length == 1 && value[index] < '\u0300')
+		{
+			return false;
+		}
+
+		UnicodeCategory category = length == 2
+			? CharUnicodeInfo.GetUnicodeCategory(value.Slice(index, 2).ToString(), 0)
+			: CharUnicodeInfo.GetUnicodeCategory(value[index]);
+
+		return category == UnicodeCategory.NonSpacingMark;
+	}
+
+	/// <summary>
 	/// Splits each precomposed letter whose other case has no precomposed form into a cased letter and the
 	/// combining marks that follow it, so that it can match its other case.
 	/// </summary>
@@ -955,11 +1066,21 @@ public static class Fuzzy
 	/// <param name="text">The text to normalize.</param>
 	/// <param name="normalized">The normalized text, or <paramref name="text"/> itself when it cannot be normalized.</param>
 	/// <returns><see langword="true"/> if the text was normalized; otherwise <see langword="false"/>.</returns>
-	private static bool TryNormalize(string text, out string normalized)
+	private static bool TryNormalize(string text, out string normalized) =>
+		TryNormalize(text, NormalizationForm.FormC, out normalized);
+
+	/// <summary>
+	/// Normalizes <paramref name="text"/> to <paramref name="form"/>, or reports that it cannot be.
+	/// </summary>
+	/// <param name="text">The text to normalize.</param>
+	/// <param name="form">The normalization form to convert to.</param>
+	/// <param name="normalized">The normalized text, or <paramref name="text"/> itself when it cannot be normalized.</param>
+	/// <returns><see langword="true"/> if the text was normalized; otherwise <see langword="false"/>.</returns>
+	private static bool TryNormalize(string text, NormalizationForm form, out string normalized)
 	{
 		try
 		{
-			normalized = text.Normalize(NormalizationForm.FormC);
+			normalized = text.Normalize(form);
 			return true;
 		}
 		catch (ArgumentException)
@@ -981,7 +1102,17 @@ public static class Fuzzy
 	/// to, is the one other code point normalization rejects, and is treated the same way. A run that still cannot be
 	/// normalized is kept as given, so the method never throws.
 	/// </remarks>
-	private static ReadOnlySpan<char> NormalizeWellFormedRuns(ReadOnlySpan<char> value)
+	private static ReadOnlySpan<char> NormalizeWellFormedRuns(ReadOnlySpan<char> value) =>
+		NormalizeWellFormedRuns(value, NormalizationForm.FormC);
+
+	/// <summary>
+	/// Normalizes each well-formed run of <paramref name="value"/> to <paramref name="form"/>, leaving every unpaired
+	/// surrogate and every U+FFFE where it was.
+	/// </summary>
+	/// <param name="value">The text to normalize.</param>
+	/// <param name="form">The normalization form to convert to.</param>
+	/// <returns>The text with its well-formed runs normalized.</returns>
+	private static ReadOnlySpan<char> NormalizeWellFormedRuns(ReadOnlySpan<char> value, NormalizationForm form)
 	{
 		StringBuilder builder = new(value.Length);
 		int runStart = 0;
@@ -1000,22 +1131,22 @@ public static class Fuzzy
 				continue;
 			}
 
-			AppendNormalized(builder, value[runStart..i]);
+			AppendNormalized(builder, value[runStart..i], form);
 			builder.Append(c);
 			runStart = i + 1;
 		}
 
-		AppendNormalized(builder, value[runStart..]);
+		AppendNormalized(builder, value[runStart..], form);
 		return builder.ToString().AsSpan();
 
-		static void AppendNormalized(StringBuilder builder, ReadOnlySpan<char> run)
+		static void AppendNormalized(StringBuilder builder, ReadOnlySpan<char> run, NormalizationForm form)
 		{
 			if (run.IsEmpty)
 			{
 				return;
 			}
 
-			TryNormalize(run.ToString(), out string normalized);
+			TryNormalize(run.ToString(), form, out string normalized);
 			builder.Append(normalized);
 		}
 	}

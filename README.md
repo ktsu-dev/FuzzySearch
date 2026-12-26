@@ -14,7 +14,7 @@
 
 FuzzySearch is a .NET library that provides fuzzy string matching capabilities with intelligent scoring. It's perfect for implementing search-as-you-type features, command palettes, or any application requiring flexible string matching.
 
-The whole library is one static class, `Fuzzy`, with two `Contains` overloads: one that answers whether a subject matches a pattern, and one that also hands back a score you can rank by.
+The whole library is one static class, `Fuzzy`, with `Contains` overloads that answer whether a subject matches a pattern, optionally hand back a score you can rank by, and optionally take a `FuzzyOptions` value that changes how letters compare.
 
 ## Features
 
@@ -22,6 +22,7 @@ The whole library is one static class, `Fuzzy`, with two `Contains` overloads: o
 - **Intelligent Scoring**: Rank matches by quality with a scoring algorithm that rewards adjacent matches, matches after separators, and matches at camelCase boundaries
 - **Case Insensitive**: Matching always ignores case; there is no case-sensitive mode
 - **Unicode Aware**: Input is normalized to NFC and compared one codepoint at a time, so surrogate pairs match as a whole
+- **Accent Insensitive on Request**: `FuzzyOptions.IgnoreAccents` lets "cafe" match "Café"
 - **Span Based**: Takes `ReadOnlySpan<char>`, and allocates nothing for ASCII input
 - **Lightweight**: Minimal dependencies, focused on performance
 - **Well-tested**: Comprehensive test suite ensuring reliability
@@ -90,6 +91,26 @@ class Program
 ```
 
 The score is an unbounded `int`, not a normalized ratio. It is only meaningful when comparing candidates against the *same* pattern, and it is reported whether or not the whole pattern was found — a near miss still scores. Use the return value to decide whether it matched at all, and the score to order the matches.
+
+### Ignoring Accents
+
+By default an accented letter only matches itself, so `cafe` does not match `Café`. Pass `FuzzyOptions.IgnoreAccents` to let plain and accented letters match each other, as people usually expect when they type a search:
+
+```csharp
+using ktsu.FuzzySearch;
+
+class Program
+{
+    static void Main()
+    {
+        bool strict = Fuzzy.Contains("Café", "cafe");                                   // false
+        bool relaxed = Fuzzy.Contains("Café", "cafe", FuzzyOptions.IgnoreAccents);     // true
+        bool scored = Fuzzy.Contains("Résumé", "resume", FuzzyOptions.IgnoreAccents, out int score);
+    }
+}
+```
+
+Both sides are decomposed and their nonspacing marks removed before matching, so decomposed text (as macOS file systems store it) matches too, and the score is the one the text would get without its accents. A letter that is not a base letter plus marks, such as `ø` or `ł`, still only matches itself.
 
 ### Ranking a Collection
 
@@ -177,7 +198,7 @@ class Program
 
 ### `Fuzzy` Static Class
 
-`Fuzzy` is the library's entire public surface. It is a static class with two methods, both overloads of `Contains`.
+`Fuzzy` is a static class whose methods are all overloads of `Contains`. The only other public type is the `FuzzyOptions` flags enum they take.
 
 #### Methods
 
@@ -185,8 +206,10 @@ class Program
 |------|------------|-------------|-------------|
 | `Contains` | `ReadOnlySpan<char> subject, ReadOnlySpan<char> pattern` | `bool` | Whether `subject` contains every character of `pattern`, in order |
 | `Contains` | `ReadOnlySpan<char> subject, ReadOnlySpan<char> pattern, out int outScore` | `bool` | The same answer, plus a match-quality score |
+| `Contains` | `ReadOnlySpan<char> subject, ReadOnlySpan<char> pattern, FuzzyOptions options` | `bool` | Whether `subject` matches `pattern`, compared as `options` asks |
+| `Contains` | `ReadOnlySpan<char> subject, ReadOnlySpan<char> pattern, FuzzyOptions options, out int outScore` | `bool` | The same answer, plus a match-quality score |
 
-Both overloads take `ReadOnlySpan<char>`, so a `string` argument is passed straight through by the compiler's implicit conversion — there is no separate `string` overload to look for.
+Every overload takes `ReadOnlySpan<char>`, so a `string` argument is passed straight through by the compiler's implicit conversion — there is no separate `string` overload to look for.
 
 #### Behaviour
 
@@ -194,7 +217,15 @@ Both overloads take `ReadOnlySpan<char>`, so a `string` argument is passed strai
 - **An empty pattern matches any non-empty subject**, and scores `0`. An empty subject never matches.
 - **Scores are unbounded `int`s**, comparable only within a single pattern. `outScore` is set even when the method returns `false`.
 - **Input is normalized to NFC** before comparison, so precomposed and decomposed text match. This relies on the runtime's globalization data: under `InvariantGlobalization`, `string.Normalize` is a no-op and the two forms will not match.
+- **Accents are significant unless `FuzzyOptions.IgnoreAccents` is passed.** With it, both sides are decomposed (NFD) and every nonspacing mark is dropped before matching. `FuzzyOptions.None` behaves exactly as the overloads without options.
 - **Comparison advances one codepoint at a time**, so a surrogate pair matches only as a whole and a lone surrogate cannot match half of an unrelated character.
+
+#### `FuzzyOptions`
+
+| Value | Effect |
+|-------|--------|
+| `None` | The default: a letter matches only the same letter, ignoring case |
+| `IgnoreAccents` | Plain and accented letters match each other: `cafe` matches `Café` |
 
 #### Scoring
 
