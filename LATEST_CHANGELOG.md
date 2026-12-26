@@ -1,6 +1,27 @@
-## v1.4.9-pre.1 (prerelease)
+## v1.5.0 (minor)
 
-Changes since v1.4.8:
+Changes since v1.4.0:
 
-- Bump the ktsu group with 9 updates (dependabot[bot])
+- Add FuzzyOptions.IgnoreAccents so "cafe" matches "Café" (Claude)
+- Rename PreviousCodepoint.IsSeparator so it no longer shadows Fuzzy.IsSeparator (Claude)
+- Group the previous codepoint's boundary state so UpdatePreviousCodepoint stays under 7 parameters (Claude)
+- Give the last capital of an acronym the camelCase bonus [patch] (Claude)
+- Classify a surrogate pair without allocating in IsCombiningMark [patch] (Claude)
+- Print the ranking sample's actual order and scores in the README [patch] (Claude)
+- ci: call the shared Update SDKs workflow instead of the inline script (#150) (matt-edmondson)
+- Match ϑ/ϴ, and letters whose other case only exists decomposed (ǰ/J̌, ΐ/Ϊ́, ẖ/H̱) [patch] (#147) (matt-edmondson)
+- Skip the throwing Normalize call for text with a lone surrogate or U+FFFE [patch] (#146) (matt-edmondson)
+- Let a camelCase copy take the match across a combining mark after a doubled letter [patch] (#145) (matt-edmondson)
+- Give a capital after a supplementary-plane digit the camelCase bonus [patch] (#135) (matt-edmondson)
+- Match the Turkish dotted and dotless I ignoring case [patch] (#136) (matt-edmondson)
+- Classify letter case by Unicode category as well as case mapping [patch] (#137) (matt-edmondson)
+- Score a combining mark as part of the letter before it [patch] (#139) (matt-edmondson)
+- Give a capital after a digit the camelCase bonus [patch] (#132) (matt-edmondson)
+- Treat a losing rematch as unmatched for the next letter [patch] (#131) (matt-edmondson)
+- Regenerate CompatibilitySuppressions.xml after the Polyfill 11.4.5 bump [patch] (#129) (matt-edmondson)
+- Give supplementary-plane capitals the camelCase bonus [patch] (Claude)
+- Share one TryNormalize between whole-text and per-run normalization (Claude)
+- Keep U+FFFE from throwing out of Contains [patch] (Claude)
+- Let a boundary copy displace a letter that only follows its own copy [patch] (Claude)
+- Keep the prefix penalty capped when a later copy replaces the first letter [patch] (Claude)
 
