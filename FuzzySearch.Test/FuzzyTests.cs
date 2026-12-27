@@ -1369,6 +1369,35 @@ public class FuzzyTests
 	}
 
 	[TestMethod]
+	[DataRow("main", "MainWindowControllerFactory", "Domain")]
+	[DataRow("main", "src/main_window_controller_impl.cs", "src/domain.cs")]
+	[DataRow("list", "ListViewControllerFactoryProvider", "blacklist")]
+	public void Score_LongNameStartingWithPattern_OutranksMidWordMatch(string pattern, string wordStart, string midWord)
+	{
+		// The tail after the last match is capped like the prefix, so its length cannot outweigh a word-start bonus (#121).
+		Assert.IsGreaterThan(ScoreOf(midWord, pattern), ScoreOf(wordStart, pattern), $"'{wordStart}' should outrank '{midWord}' for pattern '{pattern}'.");
+	}
+
+	[TestMethod]
+	public void Score_TrailingText_IsChargedNoMoreThanTheCap()
+	{
+		int exact = ScoreOf("main", "main");
+		for (int suffixLength = 1; suffixLength <= 40; suffixLength++)
+		{
+			int score = ScoreOf("main" + new string('x', suffixLength), "main");
+			Assert.AreEqual(exact + Math.Max(suffixLength * Fuzzy.unmatchedLetterPenalty, Fuzzy.maxSuffixPenalty), score,
+				$"A suffix of {suffixLength} characters should cost one point each, up to the documented cap of {Fuzzy.maxSuffixPenalty}.");
+		}
+	}
+
+	[TestMethod]
+	public void Score_GapsBetweenMatches_StayUncapped()
+	{
+		Assert.IsGreaterThan(ScoreOf("m" + new string('x', 20) + "ain", "main"), ScoreOf("m" + new string('x', 10) + "ain", "main"),
+			"A longer gap between matched letters should still cost more.");
+	}
+
+	[TestMethod]
 	[DataRow("sp", "AddressSpace", "AddresSpace")]
 	[DataRow("sel", "classSelector", "clasSelector")]
 	[DataRow("se", "cross_section", "cros_section")]
@@ -1389,12 +1418,13 @@ public class FuzzyTests
 	#region Digit Boundary Tests
 
 	// A capital after a digit starts a word, as one after a lowercase letter does (#123). The scores are the table
-	// from the issue; before the fix they were -2, -3, 0, -1 and 3.
+	// from the issue; before the fix they were -2, -3, 0, -1 and 3. Since #121 the text after the last match costs
+	// at most maxSuffixPenalty, which raised the first four by the part of their tail beyond five characters.
 	[TestMethod]
-	[DataRow("Int32Converter", "ic", 8)]
-	[DataRow("Vector3Distance", "vd", 7)]
-	[DataRow("Utf8Encoding", "ue", 10)]
-	[DataRow("Sha256Managed", "sm", 9)]
+	[DataRow("Int32Converter", "ic", 11)]
+	[DataRow("Vector3Distance", "vd", 9)]
+	[DataRow("Utf8Encoding", "ue", 12)]
+	[DataRow("Sha256Managed", "sm", 10)]
 	[DataRow("Base64Url", "bu", 13)]
 	public void CapitalAfterDigit_EarnsCamelCaseBonus(string subject, string pattern, int expected)
 	{
@@ -1436,7 +1466,7 @@ public class FuzzyTests
 	[DataRow("HTML", "tm", 3)]
 	[DataRow("IFoo", "f", 7)]
 	[DataRow("ParseHTML", "h", 2)]
-	[DataRow("UI\u0332Element", "ue", 13)]
+	[DataRow("UI\u0332Element", "ue", 14)]
 	public void CapitalEndingAnAcronym_EarnsTheBonusOnlyBeforeALowercaseLetter(string subject, string pattern, int expected)
 	{
 		// Inside an all-caps run ("HTML") no capital is followed by a lowercase letter, so none starts a word. A combining
@@ -1467,7 +1497,7 @@ public class FuzzyTests
 	[DataRow("Vector\U0001D7D1Distance")]
 	public void CapitalAfterAnyDecimalDigit_EarnsCamelCaseBonus(string subject)
 	{
-		Assert.AreEqual(7, ScoreOf(subject, "vd"));
+		Assert.AreEqual(9, ScoreOf(subject, "vd"));
 	}
 
 	[TestMethod]
