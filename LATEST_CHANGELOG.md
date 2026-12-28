@@ -1,6 +1,7 @@
-## v1.6.0 (minor)
+## v1.6.1-pre.1 (prerelease)
 
-Changes since v1.5.0:
+Changes since v1.6.0:
 
-- Cap the penalty for text after the last match at -5 [minor] (Claude)
+- Bump Polyfill from 12.1.0 to 12.2.0 (dependabot[bot])
+- Bump the ktsu group with 9 updates (dependabot[bot])
 
